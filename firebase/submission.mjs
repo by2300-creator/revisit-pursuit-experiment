@@ -15,6 +15,6 @@ export async function makeSubmission(engine, run, consent, assignment, prolificI
     const graph = await engine.getProvenance(task, run);
     if (graph) provenance[task] = graph;
   }
-  return { ...participant, studyId: 'six-dot-motion', studyVersion: '4.7.2',
+  return { ...participant, studyId: 'six-dot-motion', studyVersion: '4.7.3',
     consent, assignment, prolificId, provenance };
 }

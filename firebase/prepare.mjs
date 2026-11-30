@@ -33,15 +33,45 @@ writeFileSync(join(consentDir,'form-2026-11-30.html'),revisedConsent);
 writeFileSync(join(consentDir,'form.html'),revisedConsent);
 entry = replaceOnce(entry,'./form.html','./form-2026-11-30.html');
 entry = replaceOnce(entry,"version: '2026-11-24.1'","version: '2026-11-30.1'");
+
+entry = replaceOnce(entry, 'root.innerHTML = await response.text();',
+  `root.innerHTML = await response.text();
+  const notice = document.createElement('p');
+  notice.textContent = 'Before you begin: Use a mouse or trackpad. You can complete the study without a webcam, or use one for optional eye tracking.';
+  root.querySelector('main').prepend(notice);`);
+
+// Retain the shuffled practice trials wherever possible. Replace only a duplicate
+// trace condition when one of the three formal trace conditions is missing.
+original = replaceOnce(original,'return i.slice(0,XP)}const Lae=',`const practice = i.slice(0, XP);
+  for (const trace of VP) {
+    if (practice.some(trial => trial.trace === trace)) continue;
+    const duplicate = practice.findIndex(trial =>
+      practice.filter(other => other.trace === trial.trace).length > 1);
+    practice[duplicate] = i.find(trial => trial.trace === trace);
+  }
+  return practice;}const Lae=`);
+
+original = replaceOnce(original,
+  'if(U([]),G(""),o("dot_selection",{role:D,id:oe,previous:R,responseMs:Q.current===null?null:performance.now()-Q.current}),D==="prey"&&oe===R.chaserId){G("Chaser and prey must be different dots. Click another dot for the prey.");return}',
+  `U([]); G("");
+    const selectedRole = oe === R.chaserId ? "chaser" : oe === R.preyId ? "prey" : null;
+    const responseMs = Q.current === null ? null : performance.now() - Q.current;
+    if (selectedRole) {
+      o("dot_deselection",{role:selectedRole,id:oe,previous:R,responseMs});
+      I({...R,[selectedRole+"Id"]:null}); M(selectedRole); W(null);
+      return;
+    }
+    o("dot_selection",{role:D,id:oe,previous:R,responseMs});`);
+
 const configPath = join(site,'six-dot-motion','config.json');
 const config = JSON.parse(readFileSync(configPath,'utf8'));
 const flow = config.sequence.components;
 assert.equal(flow.filter(step => step === 'trialControls').length,1);
 flow.splice(flow.indexOf('trialControls'),1);
-config.studyMetadata.version = '4.7.2';
+config.studyMetadata.version = '4.7.3';
 config.studyMetadata.date = '2026-11-30';
 config.components.cameraCalibration.response[0].prompt = 'Webcam calibration result or decision to continue without gaze recording';
-const configFile = 'six-dot-motion/config-4.7.2.json';
+const configFile = 'six-dot-motion/config-4.7.3.json';
 writeFileSync(join(site,configFile),JSON.stringify(config,null,2));
 writeFileSync(configPath,JSON.stringify(config,null,2));
 const globalPath = join(site,'global.json');
