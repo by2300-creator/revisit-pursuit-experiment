@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'firebase/**'
       - site.zip
       - realeye-runtime.zip
       - .github/workflows/pages.yml
@@ -24,6 +25,11 @@ jobs:
         run: |
           unzip -q site.zip -d site
           unzip -q realeye-runtime.zip -d site
+      - name: Connect the participant finish screen to Firebase
+        run: node firebase/prepare.mjs site
+      - name: Verify the first production upload using synthetic answers
+        if: github.event.head_commit.message == 'Enable Firebase submission for completed pursuit sessions'
+        run: node firebase/check-upload.mjs
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
