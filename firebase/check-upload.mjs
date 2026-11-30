@@ -15,11 +15,12 @@ try {
   const names = ['debrief','checkAfter10','checkAfter20',
     ...Array.from({length:5}, (_,i) => 'practiceTrial'+(i+1)),
     ...Array.from({length:30}, (_,i) => 'mainTrial'+(i+1))];
-  const answers = Object.fromEntries(names.map(n => [n,{componentName:n,endTime:1}]));
-  await submitCompletedStudy({
+  const answers = Object.fromEntries(names.map(n => [n,{componentName:n,endTime:1,answer:{eyeTracking:{status:n === "mainTrial1" ? "recorded" : "skipped",samples:n === "mainTrial1" ? [{x:100,y:200}] : []}}}]));
+  const metadata = await submitCompletedStudy({
     getCurrentParticipantDataSnapshot: () => ({participantId:'${run}', synthetic:true, answers}),
-    getProvenance: async () => null
+    getProvenance: () => { throw Error('Unexpected provenance read'); }
   });
+  if (metadata.contentEncoding !== 'gzip' || metadata.contentType !== 'application/json' || !metadata.size) throw Error('Incorrect upload metadata');
   await fetch('/result', {method:'POST', body:'ok'});
 } catch (e) {
   await fetch('/result', {method:'POST', body:String(e.code || e.name)});
