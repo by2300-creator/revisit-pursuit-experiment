@@ -4,7 +4,12 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 const run = randomUUID();
-const sdk = readFileSync(new URL('./assignment.js', import.meta.url));
+const sdk = readFileSync(new URL('./assignment.js', import.meta.url),'utf8')
+  .replace('const number = await runTransaction', "let stage = 'opening transaction'; let number; try { number = await runTransaction")
+  .replace('const saved = await tx.get', "stage = 'reading participant'; const saved = await tx.get")
+  .replace('const current = await tx.get', "stage = 'reading counter'; const current = await tx.get")
+  .replace('tx.set(counter', "stage = 'committing ID ' + next; tx.set(counter")
+  .replace('if (!Number.isSafeInteger(number)', "} catch (err) { throw new Error(stage + ' - ' + err.message); } if (!Number.isSafeInteger(number)");
 // Fixed QA identities make repeated checks reuse the same six reservations.
 const html = `<script type="module">
 try {
