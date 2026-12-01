@@ -18,15 +18,26 @@ let entry = readFileSync(join(consentDir, entryName), 'utf8');
 const oldBundle = entry.match(/import\('\.\.\/\.\.\/assets\/(index-[\w-]+\.js)'\)/)[1];
 let original = readFileSync(join(assets, oldBundle), 'utf8');
 // The Pages archive is the versioned input to this release transformation.
-const cameraStart = original.indexOf('function PursuitCalibration(');
+// The archived calibration already requires a pass. Replace only the trial wrapper.
+const cameraStart = original.indexOf('function RequiredPursuitTrial(');
 const cameraEnd = original.indexOf('function Uzt(', cameraStart);
 assert.ok(cameraStart >= 0 && cameraEnd > cameraStart);
-original = original.slice(0,cameraStart) + readFileSync(new URL('./optional-camera.js',import.meta.url),'utf8') + original.slice(cameraEnd);
+original = original.slice(0,cameraStart) + readFileSync(new URL('./required-trials.js',import.meta.url),'utf8') + original.slice(cameraEnd);
+// A temporarily disconnected camera invalidates the calibration even if it resumes
+// before the next trial or the current trial already has valid gaze samples.
+original = replaceOnce(original, 'function holdPursuitSession() {', `function holdPursuitSession() {
+  const track = Pr.engine.video.srcObject.getVideoTracks()[0];
+  const invalidate = () => { Pr.calibration = null; };
+  track.addEventListener('mute', invalidate);
+  track.addEventListener('ended', invalidate);`);
+original = replaceOnce(original, 'releasePursuitSession = () => {', `releasePursuitSession = () => {
+    track.removeEventListener('mute', invalidate);
+    track.removeEventListener('ended', invalidate);`);
 original = replaceOnce(original, 'Age in years (leave blank to skip)', 'Age in years');
 original = replaceOnce(original, 'Enter a whole number from 1 to 120, or leave age blank.', 'Enter a whole number from 1 to 120.');
 original = replaceOnce(original, '(r!=="tracked"||l.status==="recorded")&&E!==null', 'E!==null');
 original = replaceOnce(original, 'if(r==="tracked"&&E&&l.status==="no_valid_samples")return y.jsx(TrackingInterrupted,{setAnswer:t});', '');
-original = replaceOnce(original, 'Eye tracking produced no valid gaze samples for this trial. Recalibration is required before the next tracked trial.', 'Gaze could not be recorded. Continue with your dot selections.');
+original = replaceOnce(original, 'Eye tracking produced no valid gaze samples for this trial. Recalibration is required before the next tracked trial.', 'No valid gaze samples were recorded for this trial. Finish your response. Calibration is required before another stimulus can start.');
 const consent = readFileSync(join(consentDir,'form.html'),'utf8');
 const revisedConsent = replaceOnce(consent,', or contact Songwen Hu at hsw2001work@gmail.com','');
 writeFileSync(join(consentDir,'form-2026-11-30.html'),revisedConsent);
@@ -34,11 +45,25 @@ writeFileSync(join(consentDir,'form.html'),revisedConsent);
 entry = replaceOnce(entry,'./form.html','./form-2026-11-30.html');
 entry = replaceOnce(entry,"version: '2026-11-24.1'","version: '2026-11-30.1'");
 
+const setupCss = readFileSync(join(consentDir, 'form.css'), 'utf8') + `
+.pursuit-setup-note { margin-bottom: 0; padding-bottom: .75rem; border-bottom: 1px solid #c9cdd1; }
+.pursuit-setup-note p { margin: .25rem 0; }
+@media print { .pursuit-setup-note { display: none; } }
+`;
+const cssName = 'form-' + fileHash(setupCss) + '.css';
+writeFileSync(join(consentDir, cssName), setupCss);
+entry = replaceOnce(entry, './form.css', './' + cssName);
 entry = replaceOnce(entry, 'root.innerHTML = await response.text();',
   `root.innerHTML = await response.text();
-  const notice = document.createElement('p');
-  notice.textContent = 'Before you begin: Use a mouse or trackpad. You can complete the study without a webcam, or use one for optional eye tracking.';
-  root.querySelector('main').prepend(notice);`);
+  const notice = document.createElement('aside');
+  notice.className = 'consent-sheet pursuit-setup-note';
+  notice.setAttribute('aria-label', 'Study setup');
+  const title = document.createElement('strong');
+  title.textContent = 'Before you begin';
+  const details = document.createElement('p');
+  details.textContent = 'Use a computer with a working webcam and a mouse or trackpad. You must allow camera access and pass eye-tracker calibration before practice. If tracking is lost, you will be asked to calibrate again before the next stimulus.';
+  notice.append(title, details);
+  root.prepend(notice);`);
 
 // Retain the shuffled practice trials wherever possible. Replace only a duplicate
 // trace condition when one of the three formal trace conditions is missing.
@@ -69,9 +94,8 @@ const flow = config.sequence.components;
 assert.equal(flow.filter(step => step === 'trialControls').length,1);
 flow.splice(flow.indexOf('trialControls'),1);
 config.studyMetadata.version = '4.7.4';
-config.studyMetadata.date = '2026-11-30';
-config.components.cameraCalibration.response[0].prompt = 'Webcam calibration result or decision to continue without gaze recording';
-const configFile = 'six-dot-motion/config-4.7.4.json';
+config.studyMetadata.date = '2026-12-01';
+const configFile = 'six-dot-motion/config-4.7.4-camera-required.json';
 writeFileSync(join(site,configFile),JSON.stringify(config,null,2));
 writeFileSync(configPath,JSON.stringify(config,null,2));
 const globalPath = join(site,'global.json');
