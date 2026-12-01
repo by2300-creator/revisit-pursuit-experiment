@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function counter() { return /databases/$(database)/documents/pursuitAllocation/counter; }
+    function slot(n) { return /databases/$(database)/documents/pursuitSlots/$(string(n)); }
+    function participant(key) { return /databases/$(database)/documents/pursuitAssignments/$(key); }
+    function nextNumber() { return exists(counter()) ? get(counter()).data.number + 1 : 201; }
+
+    match /pursuitAllocation/counter {
+      allow get: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['number'])
+        && request.resource.data.number is int
+        && request.resource.data.number == nextNumber()
+        && !exists(slot(nextNumber()))
+        && getAfter(slot(nextNumber())).data.key is string;
+    }
+
+    match /pursuitSlots/{id} {
+      allow create: if signedIn()
+        && id == string(nextNumber())
+        && request.resource.data.keys().hasOnly(['key'])
+        && request.resource.data.key.matches('^[0-9a-f]{64}$')
+        && !exists(participant(request.resource.data.key))
+        && getAfter(participant(request.resource.data.key)).data.number == nextNumber()
+        && getAfter(counter()).data.number == nextNumber();
+    }
+
+    match /pursuitAssignments/{key} {
+      allow get: if signedIn() && key.matches('^[0-9a-f]{64}$');
+      allow create: if signedIn() && key.matches('^[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['number'])
+        && request.resource.data.number is int
+        && request.resource.data.number == nextNumber()
+        && getAfter(slot(nextNumber())).data.key == key
+        && getAfter(counter()).data.number == nextNumber();
+    }
+  }
+}

@@ -27,6 +27,9 @@ jobs:
           unzip -q realeye-runtime.zip -d site
       - name: Connect the participant finish screen to Firebase
         run: node firebase/prepare.mjs site
+      - name: Verify shared-link assignments against Firebase
+        if: github.event.head_commit.message == 'Enable shared study entry with automatic A–F assignment'
+        run: node firebase/check-assignment.mjs
       - name: Verify compressed upload before deployment
         if: github.event.head_commit.message == 'Compress completed sessions and omit provenance from uploads' || github.event_name == 'workflow_dispatch'
         run: node firebase/check-upload.mjs

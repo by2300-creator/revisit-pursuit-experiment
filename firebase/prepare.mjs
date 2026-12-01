@@ -65,6 +65,34 @@ entry = replaceOnce(entry, 'root.innerHTML = await response.text();',
   notice.append(title, details);
   root.prepend(notice);`);
 
+// The signed CSV links and the shared link use the same consent and registration screens.
+const assignmentScript = readFileSync(new URL('./assignment.js', import.meta.url), 'utf8');
+const assignmentName = 'assignment-' + fileHash(assignmentScript) + '.js';
+writeFileSync(join(consentDir, assignmentName), assignmentScript);
+entry = `const reserve = async id => (await import('./${assignmentName}')).reserveAssignment(id);\n` + entry;
+entry = replaceOnce(entry, 'const assignment = await verifyInvitation(saved.token);',
+  'const assignment = saved.entryMode === "automatic" ? await reserve(saved.prolificId) : await verifyInvitation(saved.token);');
+entry = replaceOnce(entry, 'const assignment = await verifyInvitation(token);\n  if (!assignment)',
+  'const invited = await verifyInvitation(token);\n  if (token !== null && !invited)');
+entry = replaceOnce(entry, 'const run = crypto.randomUUID();', `const button = form.querySelector('button');
+        if (button.disabled) return;
+        button.disabled = true;
+        let assignment;
+        try {
+          assignment = invited || await reserve(prolificId);
+        } catch {
+          let error = form.querySelector('[role="alert"]');
+          if (!error) { error = document.createElement('p'); error.setAttribute('role','alert'); form.append(error); }
+          error.textContent = 'Could not confirm your stimulus assignment. Check your connection and select Next to retry.';
+          button.disabled = false;
+          return;
+        }
+        const run = crypto.randomUUID();`);
+entry = replaceOnce(entry, 'JSON.stringify({ run, consent, prolificId, token })',
+  'JSON.stringify({ run, consent, prolificId, token, entryMode: invited ? "invitation" : "automatic" })');
+original = replaceOnce(original, "assignmentMethod:'lab_invitation',", "assignmentMethod:window.pursuitAssignment.method || 'lab_invitation',");
+original = replaceOnce(original, 'n.assignmentMethod==="lab_invitation"?', '["lab_invitation","automatic"].includes(n.assignmentMethod)?');
+
 // Retain the shuffled practice trials wherever possible. Replace only a duplicate
 // trace condition when one of the three formal trace conditions is missing.
 original = replaceOnce(original,'return i.slice(0,XP)}const Lae=',`const practice = i.slice(0, XP);
